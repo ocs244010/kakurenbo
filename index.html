@@ -234,7 +234,7 @@ for(const s of['L','R']){const sh=SK['sh'+s],el=SK['el'+s],wr=SK['wr'+s],ha=SK['
  SHAPES.push((x,y,z)=>sdCap(x,y,z,sh,el,.064,.064),(x,y,z)=>sdCap(x,y,z,el,wr,.064,.064),(x,y,z)=>sdEll(x,y,z,ha,[.068,.072,.068]),
   (x,y,z)=>sdCap(x,y,z,hipTop,kn,.082,.082),(x,y,z)=>sdCap(x,y,z,kn,an,.082,.082),(x,y,z)=>sdEll(x,y,z,V3(an.x,.06,.035),[.085,.065,.12]))}
 // 前後の厚みをうすくする（壁にぴったり付けて隠れやすくするため）。正面から見た丸さはそのまま
-const ZS=.42;
+const ZS=.6;
 // 表面の形はつなぎ目のない部品（胴1本・腕1本・脚1本）で作る。SHAPES は骨の割り当て用
 const SURF=[SHAPES[0],SHAPES[1],(x,y,z)=>sdCap(x,y,z,V3(0,1.0,0),V3(0,1.4,0),.185,.185)];
 for(const s of['L','R']){const sh=SK['sh'+s],wr=SK['wr'+s],ha=SK['ha'+s],hip=SK['hip'+s],an=SK['an'+s];const hipTop=hip.clone().setY(.97);
@@ -362,7 +362,8 @@ function disposeChar(ch){scene.remove(ch.root);ch.cattr.array=new Float32Array(0
 /* ---------- 物理（箱との当たり判定） ---------- */
 // キャラの大きさ（SC）と、それに合わせた背の高さ・目の高さ
 const SC=.53,BH=1.05,BHC=.68,EYE=.9,EYEC=.62;
-const PR=.3;
+// 当たり判定の半径。体の厚みに合わせて小さくし、壁にぴったり付けるようにする
+const PR=.07;
 function hitsAny(p,h){for(const c of STAGE.colliders)if(p.x+PR>c.min.x&&p.x-PR<c.max.x&&p.z+PR>c.min.z&&p.z-PR<c.max.z&&p.y+h>c.min.y+.001&&p.y<c.max.y-.001)return c;return null}
 function physStep(b,dt,h,noGrav){if(!noGrav){b.vel.y-=22*dt;if(b.vel.y<-30)b.vel.y=-30}b.onGround=false;b.wall=null;
  for(const a of['x','z']){b.p[a]+=b.vel[a]*dt;const c=hitsAny(b.p,h);if(c){const up=c.max.y-b.p.y;if(up>0&&up<=.36&&!hitsAny({x:b.p.x,y:c.max.y,z:b.p.z},h)){b.p.y=c.max.y}else{const s=b.vel[a]>0?1:-1;b.p[a]=s>0?c.min[a]-PR-1e-3:c.max[a]+PR+1e-3;b.wall={n:new THREE.Vector3(a==='x'?-s:0,0,a==='z'?-s:0),c}}}}
@@ -554,7 +555,7 @@ function botHide(p){const R=STAGE.R-1;
   const x=(Math.random()*2-1)*R,z=(Math.random()*2-1)*R,a=(Math.random()*4|0)*Math.PI/2,d=new THREE.Vector3(Math.sin(a),0,Math.cos(a));
   rc.set(new THREE.Vector3(x,1.2,z),d);rc.far=6;const hit=rc.intersectObjects(STAGE.meshes,false)[0];if(!hit)continue;
   const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);if(Math.abs(n.y)>.3)continue;
-  const pos=hit.point.clone().addScaledVector(n,.33);pos.y=0;if(hitsAny(pos,BH)||hitsAny({x:pos.x,y:.01,z:pos.z},BH))continue;
+  const pos=hit.point.clone().addScaledVector(n,PR+.01);pos.y=0;if(hitsAny(pos,BH)||hitsAny({x:pos.x,y:.01,z:pos.z},BH))continue;
   p.st.p.copy(pos);p.st.ry=Math.atan2(n.x,n.z);p.st.pose=[0,0,3,2,6][Math.random()*5|0];
   const side=new THREE.Vector3(n.z,0,-n.x).multiplyScalar((Math.random()*2-1)*2);botCamo(p,pos.clone().addScaledVector(n,4+Math.random()*3).add(side).setY(EYE));break}}
 function botCamo(p,eye){p.bot.camo=eye}
