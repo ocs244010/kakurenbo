@@ -241,7 +241,7 @@ for(const s of['L','R']){const sh=SK['sh'+s],wr=SK['wr'+s],ha=SK['ha'+s],hip=SK[
  SURF.push((x,y,z)=>sdCap(x,y,z,sh,wr,.064,.064),(x,y,z)=>sdEll(x,y,z,ha,[.068,.072,.068]),(x,y,z)=>sdCap(x,y,z,hipTop,an,.082,.082),(x,y,z)=>sdEll(x,y,z,V3(an.x,.06,.035),[.085,.065,.12]))}
 function bodySDF(x,y,z){z/=ZS;let d=SURF[0](x,y,z);for(let i=1;i<SURF.length;i++)d=smin(d,SURF[i](x,y,z),.045);return d*ZS}
 // 「サーフェスネッツ」という方法で、上の形から三角形の表面を作る
-function buildBody(){const h=.0115,x0=-.62,y0=-.02,z0=-.25,nx=Math.ceil(1.24/h)+1,ny=Math.ceil(1.96/h)+1,nz=Math.ceil(.52/h)+1;
+function buildBody(){const h=.0075,x0=-.62,y0=-.02,z0=-.25,nx=Math.ceil(1.24/h)+1,ny=Math.ceil(1.96/h)+1,nz=Math.ceil(.52/h)+1;
  const F=new Float32Array(nx*ny*nz),I=(i,j,k)=>(k*ny+j)*nx+i;
  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)F[I(i,j,k)]=bodySDF(x0+i*h,y0+j*h,z0+k*h);
  const cell=new Int32Array(nx*ny*nz).fill(-1),pos=[];
@@ -310,8 +310,11 @@ function clearChar(ch,col,n=0){const[R,G,B]=unhex(col);for(let v=0;v<NV;v++){set
 function flushChar(ch){if(!ch.dirty)return;const c=ch.col,l=ch.lin;for(let i=0;i<c.length;i++)l[i]=sRGB2Lin[c[i]];for(let v=0;v<NV;v++)ch.cnf[v]=ch.cn[v];ch.nattr.needsUpdate=true;ch.cattr.needsUpdate=true;ch.dirty=false;ch.avgDirty=true}
 function flushAll(ch){ch.dirty=true;flushChar(ch)}
 /* 塗り：体を曲げる前の形（基本姿勢）の上で、球の中にある点を塗る。ポーズに関係なく同じ場所が塗れる */
-function brush(ch,p,r,col,n=0){const[R,G,B]=unhex(col),c=ch.col,P=BODY.bind,r2=r*r,x=p[0],y=p[1],z=p[2];
- for(let v=0;v<NV;v++){const dx=P[v*3]-x;if(dx>r||dx<-r)continue;const dy=P[v*3+1]-y;if(dy>r||dy<-r)continue;const dz=P[v*3+2]-z;if(dx*dx+dy*dy+dz*dz<r2){setV(c,v,R,G,B);ch.cn[v]=n}}ch.dirty=true}
+/* ペン：ふちを少しぼかして、線のギザギザが目立たないようにする */
+const EDGE=.009;
+function brush(ch,p,r,col,n=0){const[R,G,B]=unhex(col),c=ch.col,P=BODY.bind,R2=r+EDGE/2,x=p[0],y=p[1],z=p[2];
+ for(let v=0;v<NV;v++){const dx=P[v*3]-x;if(dx>R2||dx<-R2)continue;const dy=P[v*3+1]-y;if(dy>R2||dy<-R2)continue;const dz=P[v*3+2]-z;const d=Math.sqrt(dx*dx+dy*dy+dz*dz);if(d>=R2)continue;
+  const a=Math.min(1,(R2-d)/EDGE),k=v*3;c[k]=Math.round(c[k]+(R-c[k])*a);c[k+1]=Math.round(c[k+1]+(G-c[k+1])*a);c[k+2]=Math.round(c[k+2]+(B-c[k+2])*a);if(a>.5)ch.cn[v]=n}ch.dirty=true}
 function applyOps(ch,ops){for(const o of ops){
  if(o.k==='b')brush(ch,o.p,o.r,o.c,o.n||0);
  else if(o.k==='p')fillPart(ch,o.pi,o.c,o.n||0);
@@ -330,9 +333,19 @@ function poseChar(ch,idx,walk,ph,k){const P=POSES[idx]||POSES[0];
 /* 当たった点を、基本姿勢での体の位置に戻す（塗り命令をポーズに関係なく共有するため） */
 const _a=V3(0,0,0),_b=V3(0,0,0),_c=V3(0,0,0),_bc=V3(0,0,0);
 function posedLocal(ch,v,out){out.fromBufferAttribute(BODY.geo.attributes.position,v);ch.mesh.applyBoneTransform(v,out);return out}
-function hitBind(ch,hit){const f=hit.face;posedLocal(ch,f.a,_a);posedLocal(ch,f.b,_b);posedLocal(ch,f.c,_c);const lp=ch.mesh.worldToLocal(hit.point.clone());THREE.Triangle.getBarycoord(lp,_a,_b,_c,_bc);
+function hitBind(ch,hit){const f=hit.face;let lp;if(hit.object===proxy){const A=proxy.geometry.attributes.position;_a.fromBufferAttribute(A,f.a);_b.fromBufferAttribute(A,f.b);_c.fromBufferAttribute(A,f.c);lp=hit.point}else{posedLocal(ch,f.a,_a);posedLocal(ch,f.b,_b);posedLocal(ch,f.c,_c);lp=ch.mesh.worldToLocal(hit.point.clone())}THREE.Triangle.getBarycoord(lp,_a,_b,_c,_bc);
  const P=BODY.bind,o=V3(0,0,0);for(const[i,w]of[[f.a,_bc.x],[f.b,_bc.y],[f.c,_bc.z]]){o.x+=P[i*3]*w;o.y+=P[i*3+1]*w;o.z+=P[i*3+2]*w}return o}
 const hitPart=hit=>BODY.part[hit.face.a];
+/* ペイント中は、今のポーズの形を止めた「当たり判定用の体」を作って、それに当てる（軽くするため） */
+let proxy=null;
+function buildProxy(ch){ch.root.updateMatrixWorld(true);ch.mesh.skeleton.update();const arr=new Float32Array(NV*3),v=V3(0,0,0),mw=ch.mesh.matrixWorld;
+ for(let i=0;i<NV;i++){posedLocal(ch,i,v).applyMatrix4(mw);arr[i*3]=v.x;arr[i*3+1]=v.y;arr[i*3+2]=v.z}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(arr,3));g.setIndex(BODY.geo.index);g.computeBoundingSphere();proxy=new THREE.Mesh(g,new THREE.MeshBasicMaterial());proxy.updateMatrixWorld()}
+/* 撃つときなどの当たり判定：体を骨ごとのカプセルで近似して、光線との交わりを調べる */
+const _ray=new THREE.Ray(),_pr=V3(0,0,0);
+function charCaps(ch){const J=ch.J,w=(b,x,y,z)=>b.localToWorld(V3(x,y,z));const c=[[w(J.neck,0,.0,0),w(J.neck,0,.3,0),.16],[w(J.pelvis,0,-.08,0),w(J.spine,0,.42,0),.17]];
+ for(const s of['L','R'])c.push([w(J['sh'+s],0,0,0),w(J['el'+s],0,0,0),.075],[w(J['el'+s],0,0,0),w(J['el'+s],0,-.33,0),.075],[w(J['hip'+s],0,0,0),w(J['kn'+s],0,0,0),.09],[w(J['kn'+s],0,0,0),w(J['kn'+s],0,-.47,0),.09]);return c}
+function rayChar(o,d,ch){_ray.set(o,d);let best=Infinity;for(const[a,b,r]of charCaps(ch)){const R=r*SC,d2=_ray.distanceSqToSegment(a,b,_pr);if(d2<R*R){const t=_pr.distanceTo(o)-Math.sqrt(R*R-d2);if(t>0&&t<best)best=t}}return best}
 const BF=[['z',-1,'y',-1,'d','h'],['z',1,'y',-1,'d','h'],['x',1,'z',1,'w','d'],['x',1,'z',-1,'w','d'],['x',1,'y',-1,'w','h'],['x',-1,'y',-1,'w','h']];
 const SKY=[207,216,227];
 function matRGB(m,hp,b,f){const u0=m.userData;
@@ -478,14 +491,16 @@ function shotFx(m){const o=new THREE.Vector3(...m.o),d=new THREE.Vector3(...m.d)
  const puff=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true}));puff.position.copy(end);scene.add(puff);tracers.push({line:puff,t:.3});
  sfxShot(m.by===net.myId?null:o);if(m.by===net.myId)me.kick=1}
 function hitMark(){const h=$('#hitmark');h.style.opacity=1;setTimeout(()=>h.style.opacity=0,350)}
-function targetMeshes(){const map=new Map();const add=(ch,ref)=>{for(const m of ch.meshes)map.set(m,ref)};
- for(const p of players.values())if(p.role==='hider'&&!p.found&&p.id!==net.myId&&p.ch.root.visible)add(p.ch,{k:'p',id:p.id});
- for(const pr of props.values()){if(pr.owner===net.myId)continue;if(pr.kind==='d')add(pr.ch,{k:'d',id:pr.id});else if(!pr.foundBy.has(net.myId))add(pr.ch,{k:'b',id:pr.id})}
- return map}
+function targetList(){const out=[];
+ for(const p of players.values())if(p.role==='hider'&&!p.found&&p.id!==net.myId&&p.ch.root.visible)out.push({ch:p.ch,ref:{k:'p',id:p.id}});
+ for(const pr of props.values()){if(pr.owner===net.myId||!pr.ch.root.visible)continue;if(pr.kind==='d')out.push({ch:pr.ch,ref:{k:'d',id:pr.id}});else if(!pr.foundBy.has(net.myId))out.push({ch:pr.ch,ref:{k:'b',id:pr.id}})}
+ return out}
 const V00=new THREE.Vector2(0,0);
+function aimRay(maxD,list){rc.setFromCamera(V00,camera);rc.far=maxD;const sh=rc.intersectObjects(STAGE.meshes,false)[0];let best=sh?sh.distance:maxD,ref=null;
+ for(const t of list){const d=rayChar(rc.ray.origin,rc.ray.direction,t.ch);if(d<best){best=d;ref=t.ref}}return{dist:best,ref}}
 function shoot(){const p=mine();if(performance.now()<me.cdT||G.phase!=='hunt'||myRole()!=='hunter')return;if(limited()&&p.ammo<=0){toast('弾切れ！',1200);return}
- me.cdT=performance.now()+850;rc.setFromCamera(V00,camera);rc.far=80;const map=targetMeshes();const hit=rc.intersectObjects([...map.keys(),...STAGE.meshes],false)[0];
- const o=camera.position,d=rc.ray.direction;toHost({t:'shoot',o:[o.x,o.y,o.z].map(v=>+v.toFixed(3)),d:[d.x,d.y,d.z].map(v=>+v.toFixed(4)),len:hit?hit.distance:80,target:hit&&map.has(hit.object)?map.get(hit.object):null})}
+ me.cdT=performance.now()+850;const h=aimRay(80,targetList());
+ const o=camera.position,d=rc.ray.direction;toHost({t:'shoot',o:[o.x,o.y,o.z].map(v=>+v.toFixed(3)),d:[d.x,d.y,d.z].map(v=>+v.toFixed(4)),len:h.dist,target:h.ref})}
 function distRay(pt,o,d,len){const v=pt.clone().sub(o),t=clamp(v.dot(d),0,len);return v.sub(d.clone().multiplyScalar(t)).length()}
 function hostShoot(p,target,o,d,len){if(G.phase!=='hunt'||p.role!=='hunter')return;const lim=limited();if(lim&&p.ammo<=0)return;
  let hit=false;
@@ -626,7 +641,7 @@ addEventListener('keydown',e=>{if(typing())return;if(e.target.tagName==='INPUT'&
  if(e.code==='KeyQ'&&r==='hider'&&inRound()&&!mine().found){flushOps();const n=[...props.values()].filter(x=>x.owner===net.myId&&x.kind==='d').length;if(n>=MAXDECOY)toast(`分身は${MAXDECOY}体まで`,1200);else toHost({t:'decoy',s:stArr(mine())})}
  if(e.code==='KeyX'&&r==='hider')toHost({t:'decoyclr'});
  if(e.code==='KeyE'&&canHide())pickCenter();
- if(e.code==='KeyG'){rc.setFromCamera(V00,camera);rc.far=40;const all=[];for(const p of players.values())if(p.id!==net.myId&&p.ch.root.visible)all.push(...p.ch.meshes);const h=rc.intersectObjects(all,false)[0];if(h){const p=[...players.values()].find(q=>q.ch.meshes.includes(h.object));toHost({t:'like',id:p.id})}else toast('いいねしたい相手に照準を合わせて G',1200)}
+ if(e.code==='KeyG'){const h=aimRay(40,[...players.values()].filter(q=>q.id!==net.myId&&q.ch.root.visible).map(q=>({ch:q.ch,ref:{id:q.id}})));if(h.ref){toHost({t:'like',id:h.ref.id})}else toast('いいねしたい相手に照準を合わせて G',1200)}
  if(e.code==='KeyC'&&!me.paint&&!me.free)toggleCrouch()});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyR'&&me.wheel)closeWheel(true)});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
@@ -661,20 +676,20 @@ function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(x=>x
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 function setColor(c,picked,n=0){curColor=c;curN=n;$('#color').value=c;$('#cur').style.background=c;if(picked){hist=[c,...hist.filter(x=>x!==c)].slice(0,8);$('#hist').innerHTML=hist.map(c=>`<i style="background:${c}" data-c="${c}"></i>`).join('')}}
 setColor(curColor);
-function togglePaint(){me.paint=!me.paint;$('#paint').classList.toggle('hide',!me.paint);if(me.paint){document.exitPointerLock?.();me.pc.yaw=me.body;me.pc.pitch=.1}else{sun.castShadow=true;canvas.requestPointerLock?.()}}
+function togglePaint(){me.paint=!me.paint;proxy=null;$('#paint').classList.toggle('hide',!me.paint);if(me.paint){document.exitPointerLock?.();/* 今見ているカメラの位置から、そのままペイント画面を始める */const c=chestPos(mine().ch);c.y-=.2;const d=camera.position.clone().sub(c),L=d.length()||1;me.pc.yaw=Math.atan2(d.x,d.z);me.pc.pitch=clamp(Math.asin(d.y/L),-1.2,1.3);me.pc.dist=clamp(L,.8,3)}else{sun.castShadow=true;canvas.requestPointerLock?.()}}
 function snap(ch){ch.undo.push([ch.col.slice(),ch.cn.slice()]);if(ch.undo.length>10)ch.undo.shift()}
 function sendFullTex(){const ch=mine().ch;toHost({t:'tex',data:texData(ch)})}
 function queueOps(ops){const ch=mine().ch;applyOps(ch,ops);opQ.push(...ops)}
 const mouseNdc=e=>new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
 let lastMouse=null;
-function bodyHit(e){rc.setFromCamera(mouseNdc(e),camera);rc.far=20;return rc.intersectObjects(mine().ch.meshes,false)[0]}
+function bodyHit(e){if(!proxy)buildProxy(mine().ch);rc.setFromCamera(mouseNdc(e),camera);rc.far=20;return rc.intersectObject(proxy,false)[0]}
 function stagePick(e){rc.setFromCamera(mouseNdc(e),camera);rc.far=60;const hit=rc.intersectObjects(STAGE.meshes,false)[0];if(hit)setColor(stageColor(hit),true,faceN(hit));return!!hit}
 function paintDown(e){if(e.target!==canvas)return;lastMouse=e;
  if(e.button===1||(e.button===0&&e.altKey)){e.preventDefault();orbit={x:e.clientX,y:e.clientY};return}
  if(e.button===2){sizing={x:e.clientX,v:+$('#size').value};return}
  if(e.button!==0)return;
  if(tool==='pick'||keys.Space){if(stagePick(e)&&tool==='pick')setTool('pen');return}
- const hit=bodyHit(e);if(!hit)return;const ch=mine().ch;snap(ch);const pi=hitPart(hit);
+ buildProxy(mine().ch);const hit=bodyHit(e);if(!hit)return;const ch=mine().ch;snap(ch);const pi=hitPart(hit);
  if(tool==='part'){queueOps([{k:'p',pi,c:curColor,n:curN}]);return}
  painting={last:null,copied:false};paintAt(hit)}
 function paintAt(hit){const ch=mine().ch,bp=hitBind(ch,hit),r=+$('#size').value/100,ops=[];
@@ -833,7 +848,7 @@ requestAnimationFrame(loop);
 // テスト用：指定した相手が見える場所に立って狙いを合わせる
 function aimAt(ch){const c=chestPos(ch);for(let d=3;d<=7;d+=1)for(let i=0;i<24;i++){const a=i/24*TAU,pos=new THREE.Vector3(c.x+Math.sin(a)*d,0,c.z+Math.cos(a)*d);if(Math.abs(pos.x)>13||Math.abs(pos.z)>13||hitsAny(pos,BH))continue;
  const e=pos.clone().setY(EYE),dir=c.clone().sub(e),L=dir.length();dir.normalize();rc.set(e,dir);rc.far=L-.3;if(rc.intersectObjects(STAGE.meshes,false).length)continue;me.p.copy(pos);me.yaw=Math.atan2(dir.x,dir.z);me.pitch=Math.asin(dir.y);return true}return false}
-window.__nm={G,players,props,me,net,startRound,togglePaint,STAGE,shoot,endRound,toLobby,openWheel,closeWheel,aimAt};
+window.__nm={dbg:{brush,buildProxy,bodyHit,NV,flushChar,mine:()=>mine()},G,players,props,me,net,startRound,togglePaint,STAGE,shoot,endRound,toLobby,openWheel,closeWheel,aimAt};
 }
 </script>
 </body>
