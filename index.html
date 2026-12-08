@@ -649,7 +649,7 @@ const WHEEL=[0,1,2,3,4,5,6,7,8];
 function openWheel(){me.wheel={x:0,y:0,sel:me.pose};$('#wheel').classList.remove('hide');renderWheel()}
 function renderWheel(){const w=me.wheel;if(!w)return;if(Math.hypot(w.x,w.y)>40){const a=Math.atan2(w.x,-w.y);w.sel=WHEEL[((Math.round(a/(TAU/WHEEL.length))%WHEEL.length)+WHEEL.length)%WHEEL.length]}
  $('#wheel').innerHTML='<b>マウスで選んで R を離す</b>'+WHEEL.map((pi,i)=>{const a=i/WHEEL.length*TAU;return`<span class="${pi===w.sel?'on':''}" style="left:${180+Math.sin(a)*135}px;top:${180-Math.cos(a)*135}px">${POSES[pi].n}</span>`}).join('')}
-function closeWheel(apply){if(apply&&me.wheel){me.pose=me.wheel.sel;me.crouch=false;me.cling=null}me.wheel=null;$('#wheel').classList.add('hide')}
+function closeWheel(apply){if(apply&&me.wheel){me.pose=me.wheel.sel;me.crouch=false}me.wheel=null;$('#wheel').classList.add('hide')}
 
 /* ---------- ペイント ---------- */
 const PAL=['#ffffff','#111111','#7a7a7a','#e2553a','#f2d16b','#3f9b5a','#2d6cdf','#c8423b','#b98a5a','#6b4a2f','#9fd8c4','#efe6d2','#e5bfd0','#24365f','#f5c542','#3b78c2'];
@@ -661,7 +661,7 @@ function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(x=>x
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 function setColor(c,picked,n=0){curColor=c;curN=n;$('#color').value=c;$('#cur').style.background=c;if(picked){hist=[c,...hist.filter(x=>x!==c)].slice(0,8);$('#hist').innerHTML=hist.map(c=>`<i style="background:${c}" data-c="${c}"></i>`).join('')}}
 setColor(curColor);
-function togglePaint(){me.paint=!me.paint;$('#paint').classList.toggle('hide',!me.paint);if(me.paint){me.cling=null;document.exitPointerLock?.();me.pc.yaw=me.body;me.pc.pitch=.1}else{sun.castShadow=true;canvas.requestPointerLock?.()}}
+function togglePaint(){me.paint=!me.paint;$('#paint').classList.toggle('hide',!me.paint);if(me.paint){document.exitPointerLock?.();me.pc.yaw=me.body;me.pc.pitch=.1}else{sun.castShadow=true;canvas.requestPointerLock?.()}}
 function snap(ch){ch.undo.push([ch.col.slice(),ch.cn.slice()]);if(ch.undo.length>10)ch.undo.shift()}
 function sendFullTex(){const ch=mine().ch;toHost({t:'tex',data:texData(ch)})}
 function queueOps(ops){const ch=mine().ch;applyOps(ch,ops);opQ.push(...ops)}
@@ -710,13 +710,13 @@ function updateLocal(dt){const p=mine();if(!p)return;const r=myRole();me.cd=Math
  if(me.free){const up=(keys.Space?1:0)-(keys.KeyC?1:0);me.free.p.addScaledVector(mv,dt*(keys.ShiftLeft?14:8));me.free.p.y=clamp(me.free.p.y+up*dt*7,.2,14);me.vel.x=me.vel.z=0;physStep(me,dt,BH)}
  else if(spec){const up=(keys.Space?1:0)-(keys.KeyC||keys.KeyX?1:0);me.p.addScaledVector(mv,dt*(keys.ShiftLeft?15:9));me.p.y=clamp(me.p.y+up*dt*7,-1,14)}
  else if(me.cling){// 壁に張り付き中：W/S で上下、A/D で横、Shift で離す、上まで登ると乗り上がる
-  const n=me.cling.n,tan=new THREE.Vector3(n.z,0,-n.x);let vy=0,vt=0;if(keys.KeyW||keys.Space)vy=2.2;if(keys.KeyS)vy=-2.2;
-  const side=(keys.KeyD?1:0)-(keys.KeyA?1:0);vt=side*1.8*Math.sign(rt.dot(tan)||1);
+  const n=me.cling.n,tan=new THREE.Vector3(n.z,0,-n.x);let vy=0,vt=0;if(!frozen){if(keys.KeyW||keys.Space)vy=2.2;if(keys.KeyS)vy=-2.2}
+  const side=frozen?0:(keys.KeyD?1:0)-(keys.KeyA?1:0);vt=side*1.8*Math.sign(rt.dot(tan)||1);
   me.vel.set(tan.x*vt-n.x*1.5,vy,tan.z*vt-n.z*1.5);physStep(me,dt,BH,true);
   const top=me.cling.c.max.y;if(me.p.y+.7>top&&vy>0){const np={x:me.p.x-n.x*.6,y:top,z:me.p.z-n.z*.6};if(!hitsAny(np,BH)){me.p.set(np.x,np.y,np.z);me.cling=null;me.vel.set(0,0,0)}}
-  if(me.cling){if(keys.ShiftLeft||keys.ShiftRight||me.onGround&&vy<0)me.cling=null;else if(!me.wall&&!wallProbe(new THREE.Vector3(-n.x,0,-n.z)))me.cling=null;else me.body=Math.atan2(-n.x,-n.z)}}
- else{const run=(keys.ShiftLeft||keys.ShiftRight)&&!me.crouch;const sp=me.crouch?2.2:run?(hunter?7.6:6.6):(hunter?5.2:4.5);
-  if(mv.lengthSq()>0){if(me.pose!==0)me.pose=0;if(!hunter)me.body=lerpAng(me.body,Math.atan2(mv.x,mv.z),Math.min(1,dt*12))}
+  if(me.cling){if(!frozen&&(keys.ShiftLeft||keys.ShiftRight)||me.onGround&&vy<0)me.cling=null;else if(!me.wall&&!wallProbe(new THREE.Vector3(-n.x,0,-n.z)))me.cling=null;else me.body=Math.atan2(-n.x,-n.z)}}
+ else{const run=(keys.ShiftLeft||keys.ShiftRight)&&!me.crouch;const sp=(me.crouch?2.2:run?(hunter?7.6:6.6):(hunter?5.2:4.5))*(me.pose!==0&&!hunter?.7:1);
+  if(mv.lengthSq()>0){if(!hunter)me.body=lerpAng(me.body,Math.atan2(mv.x,mv.z),Math.min(1,dt*12))}
   me.vel.x=mv.x*sp;me.vel.z=mv.z*sp;
   if(spaceDown){const dirs=[mv.lengthSq()?mv.clone():new THREE.Vector3(Math.sin(me.body),0,Math.cos(me.body)),f];let done=false;
    for(const d of dirs){const c=wallProbe(d);if(!c)continue;const top=c.max.y-me.p.y;
@@ -725,7 +725,7 @@ function updateLocal(dt){const p=mine();if(!p)return;const r=myRole();me.cd=Math
    if(!done&&me.onGround)me.vel.y=me.crouch?4.5:6.8}
   physStep(me,dt,me.crouch?BHC:BH)}
  p.st.p.copy(me.p);p.st.ry=hunter||spec?me.yaw:me.body;p.st.rx=hunter?me.pitch:0;
- p.st.pose=hunter?(me.crouch?1:11):spec?0:me.cling?9:me.crouch&&me.pose===0?1:me.pose;
+ p.st.pose=hunter?(me.crouch?1:11):spec?0:me.cling?(me.pose||9):me.crouch&&me.pose===0?1:me.pose;
  if(opQ.length){flushOps.t=(flushOps.t||0)+dt;if(flushOps.t>.06)flushOps()}
  for(let i=tracers.length-1;i>=0;i--){const t=tracers[i];t.t-=dt;t.line.material.opacity=Math.max(0,t.t*5);if(t.t<=0){scene.remove(t.line);t.line.geometry.dispose();tracers.splice(i,1)}}}
 function flushOps(){flushOps.t=0;if(!opQ.length)return;const ops=opQ;opQ=[];toHost({t:'paint',ops})}
